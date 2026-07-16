@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GrillMaster — grilling times, temps & timer</title>
+<meta name="description" content="Pick your food, get grill times and target internal temperatures, and run a built-in flip timer. Works right in your phone's browser.">
+<meta name="theme-color" content="#14100D">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<!-- ============================================================
+     GrillMaster — a self-contained grilling assistant.
+     No build step, no server, no external requests: just open it.
+     ============================================================ -->
+<style>
+  /* ---------- Design tokens ---------- */
+  :root {
+    color-scheme: light dark;
+
+    /* Light theme (daytime cookout) is the default ground. */
+    --bg:          #F6EFE4;
+    --bg-2:        #EFE5D5;
+    --surface:     #FFFBF4;
+    --surface-2:   #F1E7D7;
+    --border:      #E3D6C2;
+    --text:        #2A211B;
+    --text-dim:    #6E5F51;
+    --ember:       #E8471C;
+    --ember-strong:#C93A14;
+    --glow:        #C77800;
+    --glow-soft:   #FBEBCF;
+    --safe:        #2F7D4F;
+    --shadow:      0 1px 2px rgba(42,33,27,.06), 0 8px 24px -12px rgba(42,33,27,.22);
+
+    --maxw: 34rem;
+    --radius: 16px;
+    --radius-sm: 11px;
+    --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      /* Dark theme (grill at night). */
+      --bg:          #14100D;
+      --bg-2:        #0E0B09;
+      --surface:     #1E1712;
+      --surface-2:   #29201A;
+      --border:      #3A2D22;
+      --text:        #F6ECDF;
+      --text-dim:    #B39C88;
+      --ember:       #FF6A2B;
+      --ember-strong:#FF8B4A;
+      --glow:        #FFB43D;
+      --glow-soft:   #3A2A16;
+      --safe:        #58C48A;
+      --shadow:      0 1px 2px rgba(0,0,0,.4), 0 14px 34px -16px rgba(0,0,0,.7);
+    }
+  }
+
+  /* Explicit user toggle wins over the OS preference, both ways. */
+  :root[data-theme="light"] {
+    --bg:#F6EFE4; --bg-2:#EFE5D5; --surface:#FFFBF4; --surface-2:#F1E7D7;
+    --border:#E3D6C2; --text:#2A211B; --text-dim:#6E5F51;
+    --ember:#E8471C; --ember-strong:#C93A14; --glow:#C77800; --glow-soft:#FBEBCF;
+    --safe:#2F7D4F; --shadow:0 1px 2px rgba(42,33,27,.06),0 8px 24px -12px rgba(42,33,27,.22);
+  }
+  :root[data-theme="dark"] {
+    --bg:#14100D; --bg-2:#0E0B09; --surface:#1E1712; --surface-2:#29201A;
+    --border:#3A2D22; --text:#F6ECDF; --text-dim:#B39C88;
+    --ember:#FF6A2B; --ember-strong:#FF8B4A; --glow:#FFB43D; --glow-soft:#3A2A16;
+    --safe:#58C48A; --shadow:0 1px 2px rgba(0,0,0,.4),0 14px 34px -16px rgba(0,0,0,.7);
+  }
+
+  /* ---------- Reset ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font-body);
+    color: var(--text);
+    background:
+      radial-gradient(120% 60% at 50% -10%, var(--glow-soft) 0%, transparent 55%),
+      var(--bg);
+    line-height: 1.5;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; border-radius: 6px; }
+
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 1.4rem 1.15rem 3rem; }
+
+  /* ---------- Header ---------- */
+  header { position: relative; text-align: center; padding: 1rem 0 .4rem; }
+  .eyebrow {
+    font-size: .72rem; letter-spacing: .22em; text-transform: uppercase;
+    font-weight: 700; color: var(--ember); margin: 0 0 .3rem;
+  }
+  h1 {
+    margin: 0; font-size: clamp(2.2rem, 11vw, 3rem); font-weight: 800;
+    letter-spacing: -.02em; line-height: .98; text-wrap: balance;
+  }
+  h1 .spark { -webkit-text-fill-color: initial; }
+  .tagline { margin: .5rem auto 0; max-width: 26ch; color: var(--text-dim); font-size: .95rem; }
+  .theme-toggle {
+    position: absolute; top: .4rem; right: 0;
+    width: 40px; height: 40px; display: grid; place-items: center;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 50%; box-shadow: var(--shadow); font-size: 1.1rem; line-height: 1;
+  }
+  .theme-toggle:active { transform: scale(.94); }
+
+  /* ---------- Section scaffolding ---------- */
+  section { margin-top: 1.9rem; }
+  .label {
+    display: flex; align-items: baseline; gap: .5rem;
+    font-size: .74rem; letter-spacing: .16em; text-transform: uppercase;
+    font-weight: 700; color: var(--text-dim); margin: 0 0 .8rem;
+  }
+  .label .step {
+    width: 1.5rem; height: 1.5rem; flex: none; display: grid; place-items: center;
+    background: var(--ember); color: #fff; border-radius: 50%;
+    font-size: .8rem; letter-spacing: 0;
+  }
+
+  /* ---------- Food grid ---------- */
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr)); gap: .6rem;
+  }
+  .food {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: .7rem .4rem .55rem; display: flex; flex-direction: column; align-items: center; gap: .3rem;
+    text-align: center; transition: transform .12s ease, border-color .12s ease, background .12s ease;
+    box-shadow: var(--shadow);
+  }
+  .food:active { transform: scale(.96); }
+  .food .emoji { font-size: 1.7rem; line-height: 1; }
+  .food .name { font-size: .74rem; font-weight: 600; color: var(--text-dim); }
+  .food[aria-pressed="true"] {
+    border-color: var(--ember); background: var(--glow-soft);
+  }
+  .food[aria-pressed="true"] .name { color: var(--text); }
+
+  /* ---------- Cook card ---------- */
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .card-head {
+    display: flex; align-items: center; gap: .7rem; padding: 1rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--surface-2), transparent);
+  }
+  .card-head .big-emoji { font-size: 2rem; line-height: 1; }
+  .card-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; }
+  .card-head .cut { margin: .1rem 0 0; font-size: .8rem; color: var(--text-dim); }
+  .pill {
+    margin-left: auto; flex: none; align-self: flex-start;
+    font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    padding: .28rem .55rem; border-radius: 999px;
+    background: var(--glow-soft); color: var(--glow); border: 1px solid transparent;
+  }
+
+  .card-body { padding: 1.1rem; display: flex; flex-direction: column; gap: 1.15rem; }
+
+  .levels { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .level {
+    padding: .4rem .7rem; border-radius: 999px; font-size: .82rem; font-weight: 600;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim);
+    transition: all .12s ease;
+  }
+  .level[aria-pressed="true"] {
+    background: var(--ember); border-color: var(--ember); color: #fff;
+  }
+
+  .readouts { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+  .readout {
+    background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: .8rem .85rem;
+  }
+  .readout .k {
+    font-size: .68rem; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--text-dim); font-weight: 700; margin-bottom: .25rem;
+  }
+  .readout .v { font-size: 1.45rem; font-weight: 800; letter-spacing: -.01em; }
+  .readout .v .sub { font-size: .85rem; font-weight: 600; color: var(--text-dim); }
+  .readout.temp .v { color: var(--ember); }
+
+  .method {
+    display: flex; gap: .55rem; font-size: .9rem; color: var(--text-dim);
+    background: var(--glow-soft); border-radius: var(--radius-sm); padding: .7rem .8rem;
+  }
+  .method b { color: var(--text); font-weight: 700; }
+  .note { font-size: .78rem; color: var(--text-dim); }
+  .note b { color: var(--safe); }
+
+  /* ---------- Timer ---------- */
+  .timer {
+    text-align: center; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.3rem 1.1rem 1.4rem;
+  }
+  .phase {
+    font-size: .74rem; letter-spacing: .16em; text-transform: uppercase; font-weight: 700;
+    color: var(--text-dim); min-height: 1.1rem; transition: color .2s ease;
+  }
+  .timer.flip .phase { color: var(--glow); }
+  .timer.done .phase { color: var(--safe); }
+  .clock {
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: clamp(3.4rem, 22vw, 5rem); font-weight: 700; line-height: 1;
+    letter-spacing: -.02em; margin: .35rem 0 .1rem;
+  }
+  .timer.flip .clock { color: var(--glow); }
+  .bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: .6rem 0 1.05rem; }
+  .bar > i {
+    display: block; height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--ember-strong), var(--ember));
+    transition: width .25s linear;
+  }
+  .timer.flip .bar > i, .timer.ending .bar > i {
+    background: linear-gradient(90deg, var(--ember), var(--glow));
+  }
+  .controls { display: flex; gap: .6rem; justify-content: center; }
+  .btn {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    padding: .7rem 1.2rem; border-radius: 999px; font-weight: 700; font-size: .95rem;
+    display: inline-flex; align-items: center; gap: .4rem; transition: transform .1s ease, filter .12s ease;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn.primary { background: var(--ember); border-color: var(--ember); color: #fff; min-width: 8.5rem; justify-content: center; }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .btn[disabled] { opacity: .45; pointer-events: none; }
+  .status { margin: .9rem 0 0; font-size: .88rem; color: var(--text-dim); min-height: 1.2rem; }
+  .status b { color: var(--text); }
+
+  .empty { color: var(--text-dim); font-size: .9rem; text-align: center; padding: 1.4rem 1rem; }
+
+  /* ---------- Footer ---------- */
+  footer { margin-top: 2.4rem; text-align: center; color: var(--text-dim); font-size: .75rem; line-height: 1.6; }
+  footer a { color: var(--ember); }
+
+  [hidden] { display: none !important; }
+
+  /* Ambient ember pulse on the wordmark spark. */
+  .spark { display: inline-block; }
+  @media (prefers-reduced-motion: no-preference) {
+    .spark { animation: flicker 3.2s ease-in-out infinite; transform-origin: bottom center; }
+    @keyframes flicker {
+      0%,100% { transform: scale(1) rotate(0deg); opacity: 1; }
+      45%     { transform: scale(1.12) rotate(-3deg); opacity: .9; }
+      70%     { transform: scale(.97) rotate(2deg); opacity: 1; }
+    }
+    .timer.flip .clock { animation: pulse .7s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .55; } }
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle light or dark theme">🌗</button>
+    <p class="eyebrow">Fire it up</p>
+    <h1>Grill<span class="spark">🔥</span>Master</h1>
+    <p class="tagline">Pick what's on the grill. Get the times, the target temp, and a timer that tells you when to flip.</p>
+  </header>
+
+  <section aria-labelledby="pick-label">
+    <p class="label" id="pick-label"><span class="step">1</span> What's on the grill?</p>
+    <div class="grid" id="foodGrid" role="group" aria-label="Choose a food"></div>
+  </section>
+
+  <section aria-labelledby="cook-label">
+    <p class="label" id="cook-label"><span class="step">2</span> How to cook it</p>
+    <div id="cookCard">
+      <div class="card"><p class="empty">Choose a food above to see grill times and the target internal temperature.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="timer-label">
+    <p class="label" id="timer-label"><span class="step">3</span> Timer</p>
+    <div class="timer" id="timer">
+      <div class="phase" id="phase">Pick a food to load the timer</div>
+      <div class="clock" id="clock">00:00</div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="controls">
+        <button class="btn primary" id="startBtn" type="button" disabled>Start</button>
+        <button class="btn" id="resetBtn" type="button" disabled>Reset</button>
+      </div>
+      <p class="status" id="status"></p>
+    </div>
+  </section>
+
+  <footer>
+    <p>Times are starting points — grills, cuts, and weather vary. Always confirm doneness with an instant-read thermometer.<br>
+    Safe minimum internal temperatures follow USDA guidance. Happy grilling. 🔥</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- Data ----------
+  // mode: "flip" → two sides; "turn" → one stretch, turning occasionally.
+  // Times are in seconds. tempF/tempC null ⇒ show the descriptor instead.
+  var FOODS = [
+    { id:"steak", name:"Steak", emoji:"🥩", heat:"High heat", cut:'1 in / 2.5 cm, direct heat', mode:"flip",
+      method:"Sear over direct high heat, flipping once. Rest 5 minutes before slicing so the juices settle.",
+      levels:[
+        { label:"Rare",        tempF:120, tempC:49, perSide:120 },
+        { label:"Medium-rare", tempF:130, tempC:54, perSide:180 },
+        { label:"Medium",      tempF:140, tempC:60, perSide:240 },
+        { label:"Medium-well", tempF:150, tempC:66, perSide:300 },
+        { label:"Well done",   tempF:160, tempC:71, perSide:360 }
+      ]},
+    { id:"burger", name:"Burger", emoji:"🍔", heat:"Med-high", cut:'¾ in / 2 cm patty', mode:"flip",
+      method:"Don't press the patty — you're squeezing out the juice. Add cheese in the last minute with the lid down.",
+      note:"USDA recommends 160°F / 71°C for ground beef.",
+      levels:[
+        { label:"Medium",      tempF:140, tempC:60, perSide:210 },
+        { label:"Medium-well", tempF:150, tempC:66, perSide:255 },
+        { label:"Well (safe)", tempF:160, tempC:71, perSide:300 }
+      ]},
+    { id:"chicken-breast", name:"Chicken breast", emoji:"🍗", heat:"Medium", cut:'boneless, skinless', mode:"flip",
+      method:"Pound to an even thickness first so it cooks evenly. Grill with the lid down.",
+      levels:[ { label:"Cooked through", tempF:165, tempC:74, perSide:420 } ]},
+    { id:"chicken-thigh", name:"Chicken thigh", emoji:"🍖", heat:"Medium", cut:'bone-in, skin-on', mode:"flip",
+      method:"Start skin-side down and move it off any flare-ups. Thighs are forgiving — a little extra time is fine.",
+      levels:[ { label:"Cooked through", tempF:175, tempC:79, perSide:540 } ]},
+    { id:"pork-chop", name:"Pork chop", emoji:"🐷", heat:"Med-high", cut:'1 in / 2.5 cm', mode:"flip",
+      method:"Pull it at 145°F and rest 3 minutes — the temperature keeps climbing as it rests.",
+      levels:[
+        { label:"Juicy (safe)", tempF:145, tempC:63, perSide:270 },
+        { label:"Well done",    tempF:160, tempC:71, perSide:330 }
+      ]},
+    { id:"salmon", name:"Salmon", emoji:"🐟", heat:"Medium", cut:'fillet, skin-on', mode:"flip",
+      method:"Oil the grate well and start skin-side down. Flip only once, when it releases without sticking.",
+      note:"Chef's medium shown; USDA safe is 145°F / 63°C.",
+      levels:[ { label:"Chef's medium", tempF:125, tempC:52, perSide:240 } ]},
+    { id:"shrimp", name:"Shrimp", emoji:"🦐", heat:"High heat", cut:'peeled, on skewers', mode:"turn",
+      method:"Hot and fast. They're done the moment they curl into a C and turn opaque — don't walk away.",
+      levels:[ { label:"Opaque & pink", tempF:null, tempC:null, descriptor:"Opaque", total:300, hint:"~2 min per side" } ]},
+    { id:"hotdog", name:"Hot dog", emoji:"🌭", heat:"Medium", cut:'', mode:"turn",
+      method:"Roll them for even grill marks. Toast the buns cut-side down in the last minute.",
+      levels:[ { label:"Hot & charred", tempF:null, tempC:null, descriptor:"Grill-marked", total:360, hint:"Turn every minute" } ]},
+    { id:"sausage", name:"Bratwurst", emoji:"🥓", heat:"Medium", cut:'raw sausage', mode:"turn",
+      method:"Grill gently and turn often — too hot and the casing splits and the juices run out.",
+      levels:[ { label:"Cooked through", tempF:160, tempC:71, total:720, hint:"Turn often" } ]},
+    { id:"corn", name:"Corn", emoji:"🌽", heat:"Med-high", cut:'husked', mode:"turn",
+      method:"Turn every few minutes until kernels char in spots. Butter and salt the second it comes off.",
+      levels:[ { label:"Charred & tender", tempF:null, tempC:null, descriptor:"Tender", total:720, hint:"Turn ¼ each time" } ]},
+    { id:"veggies", name:"Veggies", emoji:"🫑", heat:"Med-high", cut:'zucchini, peppers, onion', mode:"flip",
+      method:"Brush with oil and a little salt. Pull them while still snappy — they soften off the heat.",
+      levels:[ { label:"Tender-crisp", tempF:null, tempC:null, descriptor:"Tender-crisp", perSide:210 } ]},
+    { id:"portobello", name:"Portobello", emoji:"🍄", heat:"Medium", cut:'whole cap', mode:"flip",
+      method:"Grill gill-side up first — the caps hold a lot of moisture that you want to keep in.",
+      levels:[ { label:"Tender", tempF:null, tempC:null, descriptor:"Tender & juicy", perSide:360 } ]}
+  ];
+
+  // ---------- State ----------
+  var state = { food: null, levelIndex: 0 };
+  var t = { phases: [], phaseIndex: 0, remainingMs: 0, endAt: 0, running: false, tick: null };
+  var audioCtx = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var grid = $("foodGrid"), cookCard = $("cookCard");
+  var timerEl = $("timer"), phaseEl = $("phase"), clockEl = $("clock"), barEl = $("bar");
+  var startBtn = $("startBtn"), resetBtn = $("resetBtn"), statusEl = $("status");
+
+  // ---------- Build the food grid ----------
+  FOODS.forEach(function (f, i) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "food";
+    b.setAttribute("aria-pressed", "false");
+    b.innerHTML = '<span class="emoji">' + f.emoji + '</span><span class="name">' + f.name + '</span>';
+    b.addEventListener("click", function () { selectFood(i); });
+    grid.appendChild(b);
+  });
+
+  function selectFood(i) {
+    state.food = FOODS[i];
+    state.levelIndex = 0;
+    Array.prototype.forEach.call(grid.children, function (c, j) {
+      c.setAttribute("aria-pressed", j === i ? "true" : "false");
+    });
+    renderCard();
+    loadTimer();
+  }
+
+  function selectLevel(j) {
+    state.levelIndex = j;
+    renderCard();
+    loadTimer();
+  }
+
+  // ---------- Render the cook card ----------
+  function fmtMin(sec) {
+    var m = Math.round(sec / 60);
+    return m + " min";
+  }
+
+  function renderCard() {
+    var f = state.food;
+    if (!f) return;
+    var lv = f.levels[state.levelIndex];
+    var totalSec = f.mode === "flip" ? lv.perSide * 2 : lv.total;
+
+    var tempHtml = lv.tempF != null
+      ? '<span>' + lv.tempF + '°F</span> <span class="sub">/ ' + lv.tempC + '°C</span>'
+      : '<span>' + (lv.descriptor || "Cook through") + '</span>';
+
+    var timeHtml = f.mode === "flip"
+      ? fmtMin(lv.perSide) + ' <span class="sub">per side</span>'
+      : fmtMin(lv.total) + ' <span class="sub">total</span>';
+
+    var levelsHtml = "";
+    if (f.levels.length > 1) {
+      levelsHtml = '<div class="levels" role="group" aria-label="Doneness">' +
+        f.levels.map(function (l, j) {
+          return '<button type="button" class="level" data-j="' + j + '" aria-pressed="' +
+            (j === state.levelIndex ? "true" : "false") + '">' + l.label + '</button>';
+        }).join("") + '</div>';
+    }
+
+    var noteHtml = f.note ? '<p class="note"><b>Note:</b> ' + f.note + '</p>' : "";
+    var hintHtml = lv.hint ? ' · ' + lv.hint : "";
+
+    cookCard.innerHTML =
+      '<div class="card">' +
+        '<div class="card-head">' +
+          '<span class="big-emoji">' + f.emoji + '</span>' +
+          '<div><h2>' + f.name + '</h2>' + (f.cut ? '<p class="cut">' + f.cut + '</p>' : '') + '</div>' +
+          '<span class="pill">' + f.heat + '</span>' +
+        '</div>' +
+        '<div class="card-body">' +
+          levelsHtml +
+          '<div class="readouts">' +
+            '<div class="readout temp"><div class="k">Pull at (internal)</div><div class="v">' + tempHtml + '</div></div>' +
+            '<div class="readout"><div class="k">Grill time</div><div class="v">' + timeHtml + '</div></div>' +
+          '</div>' +
+          '<div class="method">🔥<div><b>' + (f.mode === "flip" ? "Flip once." : "Turn often.") +
+            '</b> ' + f.method + ' <em>(~' + fmtMin(totalSec) + ' total' + hintHtml + ')</em></div></div>' +
+          noteHtml +
+        '</div>' +
+      '</div>';
+
+    Array.prototype.forEach.call(cookCard.querySelectorAll(".level"), function (btn) {
+      btn.addEventListener("click", function () { selectLevel(parseInt(btn.dataset.j, 10)); });
+    });
+  }
+
+  // ---------- Timer ----------
+  function loadTimer() {
+    stopTicking();
+    var f = state.food, lv = f.levels[state.levelIndex];
+    if (f.mode === "flip") {
+      t.phases = [
+        { label: "Side 1", dur: lv.perSide * 1000 },
+        { label: "Flip! · Side 2", dur: lv.perSide * 1000, flip: true }
+      ];
+    } else {
+      t.phases = [{ label: "On the grill — turn occasionally", dur: lv.total * 1000 }];
+    }
+    t.phaseIndex = 0;
+    t.remainingMs = t.phases[0].dur;
+    t.running = false;
+    timerEl.classList.remove("flip", "done", "ending");
+    phaseEl.textContent = t.phases[0].label;
+    startBtn.textContent = "Start";
+    startBtn.disabled = false;
+    resetBtn.disabled = false;
+    statusEl.innerHTML = "Ready when the grill is hot.";
+    render();
+  }
+
+  function render() {
+    var totalSec = Math.max(0, Math.ceil(t.remainingMs / 1000));
+    var mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    var ss = String(totalSec % 60).padStart(2, "0");
+    clockEl.textContent = mm + ":" + ss;
+    var dur = t.phases[t.phaseIndex] ? t.phases[t.phaseIndex].dur : 1;
+    var pct = dur ? (1 - t.remainingMs / dur) * 100 : 0;
+    barEl.style.width = Math.min(100, Math.max(0, pct)) + "%";
+    timerEl.classList.toggle("ending", t.running && t.remainingMs <= 20000 && t.phaseIndex === t.phases.length - 1);
+  }
+
+  function startTicking() {
+    t.endAt = Date.now() + t.remainingMs;
+    if (t.tick) clearInterval(t.tick);
+    t.tick = setInterval(function () {
+      t.remainingMs = t.endAt - Date.now();
+      if (t.remainingMs <= 0) { t.remainingMs = 0; render(); phaseDone(); }
+      else render();
+    }, 200);
+  }
+  function stopTicking() { if (t.tick) { clearInterval(t.tick); t.tick = null; } }
+
+  function toggleStart() {
+    if (!t.running) {
+      ensureAudio();
+      t.running = true;
+      startBtn.textContent = "Pause";
+      startTicking();
+    } else {
+      t.running = false;
+      stopTicking();
+      t.remainingMs = Math.max(0, t.endAt - Date.now());
+      startBtn.textContent = "Resume";
+      render();
+    }
+  }
+
+  function phaseDone() {
+    stopTicking();
+    var isLast = t.phaseIndex === t.phases.length - 1;
+    if (!isLast) {
+      // Advance to the next side and keep running — flip alert.
+      t.phaseIndex++;
+      t.remainingMs = t.phases[t.phaseIndex].dur;
+      timerEl.classList.add("flip");
+      phaseEl.textContent = t.phases[t.phaseIndex].label;
+      statusEl.innerHTML = "<b>Flip it now!</b> Side 2 is running.";
+      beep("flip"); buzz([120, 80, 120]);
+      startTicking();
+    } else {
+      t.running = false;
+      timerEl.classList.remove("flip", "ending");
+      timerEl.classList.add("done");
+      startBtn.textContent = "Start";
+      startBtn.disabled = true;
+      phaseEl.textContent = "Time's up";
+      var lv = state.food.levels[state.levelIndex];
+      statusEl.innerHTML = lv.tempF != null
+        ? "<b>Done!</b> Check for <b>" + lv.tempF + "°F / " + lv.tempC + "°C</b> in the center."
+        : "<b>Done!</b> Give it a look — it should be " + (lv.descriptor || "cooked through").toLowerCase() + ".";
+      beep("done"); buzz([200, 100, 200, 100, 350]);
+    }
+  }
+
+  function reset() {
+    beepGuardless();
+    loadTimer();
+  }
+  function beepGuardless() { /* reset shouldn't make noise; kept for clarity */ }
+
+  startBtn.addEventListener("click", toggleStart);
+  resetBtn.addEventListener("click", reset);
+
+  // ---------- Alerts ----------
+  function ensureAudio() {
+    if (audioCtx) { if (audioCtx.state === "suspended") audioCtx.resume(); return; }
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    } catch (e) { audioCtx = null; }
+  }
+  function tone(freq, start, dur) {
+    if (!audioCtx) return;
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = freq;
+    o.connect(g); g.connect(audioCtx.destination);
+    var t0 = audioCtx.currentTime + start;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function beep(kind) {
+    ensureAudio();
+    if (kind === "flip") { tone(660, 0, 0.16); tone(880, 0.18, 0.22); }
+    else { tone(880, 0, 0.16); tone(660, 0.18, 0.16); tone(990, 0.36, 0.4); }
+  }
+  function buzz(pattern) { if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} } }
+
+  // ---------- Theme toggle ----------
+  var toggle = $("themeToggle");
+  try {
+    var saved = localStorage.getItem("grillmaster-theme");
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+  } catch (e) {}
+  toggle.addEventListener("click", function () {
+    var root = document.documentElement;
+    var now = root.getAttribute("data-theme");
+    var isDark = now ? now === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var next = isDark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("grillmaster-theme", next); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
